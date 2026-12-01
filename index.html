@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maison Aquila — CTF</title>
+<!-- Note du développeur : retirer avant la mise en prod → AQUILA{v13w_s0urc3_t0uj0urs} -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: un jeu d'infiltration nocturne, joueur et précis, façon outil de pentest
+   IDEA: l'écran de supervision domotique de la maison, détourné par l'attaquant
+   PICTURE: le plan de la maison en SVG, pièces éclairées quand elles sont ouvertes, cadenas sinon
+   COLOUR and TYPE: pétrole nocturne, menthe pour ce qui est ouvert, corail pour l'action, or pour les clés ; Chakra Petch + IBM Plex
+   LAYOUT: plan + trousseau à gauche, pièce courante et objets à droite, carnet de flags en dessous */
+:root{color-scheme:dark;--bg:#0d2226;--pan:#14323a;--pan2:#1b3f48;--line:#2b535c;--ink:#e8f2ef;--mute:#a3bdb7;--acc:#ff7a59;--ok:#8fe3c0;--gold:#e9c46a;--bad:#ff8f8f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Chakra Petch",sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--pan2)}
+button:hover{border-color:var(--ok)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,textarea{min-height:44px;font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#0a1a1d;width:100%}
+code,pre,.mono{font-family:"IBM Plex Mono",monospace}
+code{overflow-wrap:anywhere}
+.small{font-size:14px;color:var(--mute)}
+header.top{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;padding:24px max(4vw,16px) 8px}
+header.top h1{font-size:clamp(32px,5vw,48px)}
+header.top p{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.stats{display:flex;gap:12px;flex-wrap:wrap}
+.stat{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:120px}
+.stat b{display:block;font:700 28px "Chakra Petch";color:var(--ok)}
+.stat.k b{color:var(--gold)}
+.wrap{display:grid;gap:20px;padding:16px max(4vw,16px) 32px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){.wrap{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:18px}
+.plan svg{width:100%;height:auto;display:block}
+.rm{cursor:pointer}
+.rm rect{fill:#0f272c;stroke:var(--line);stroke-width:2;transition:fill .25s}
+.rm.open rect{fill:#1d4a4f}
+.rm.cur rect{fill:#2f6b62;stroke:var(--ok)}
+.rm:hover rect,.rm:focus rect{stroke:var(--acc)}
+.rm:focus{outline:none}
+.rn{font:700 15px "Chakra Petch";fill:var(--ink)}
+.rf{font:13px "IBM Plex Sans";fill:var(--mute)}
+.rm.open .rf{fill:var(--ok)}
+.roof{fill:#14323a;stroke:var(--line);stroke-width:2}
+.ring{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.key{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;border:1px dashed var(--line);color:var(--mute);font-size:14px}
+.key.got{border-style:solid;border-color:var(--gold);color:var(--ink)}
+.key svg{width:18px;height:18px}
+.room h2{font-size:clamp(26px,3vw,34px)}
+.room .desc{color:var(--mute);margin:8px 0 16px}
+.objs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.obj{text-align:left;padding:12px;min-height:72px;display:flex;flex-direction:column;gap:4px;background:var(--pan2)}
+.obj .t{font-size:13px;color:var(--mute)}
+.obj.dev .t{color:var(--acc)}
+.obj.done{opacity:.6}
+.obj b{font-weight:600}
+form.flag{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+form.flag input{flex:1 1 220px;font-family:"IBM Plex Mono",monospace}
+form.flag button{background:var(--acc);color:#1b0d07;border:0;font-weight:600}
+#fmsg{min-height:1.5em;margin:8px 0 0}
+.ok{color:var(--ok)}.ko{color:var(--bad)}
+.grid20{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin-top:14px}
+.grid20 span{aspect-ratio:1;border-radius:6px;border:1px solid var(--line);display:grid;place-items:center;font:600 13px "IBM Plex Mono";color:var(--mute)}
+.grid20 span.on{background:var(--ok);color:#06231a;border-color:var(--ok)}
+#log{list-style:none;padding:0;margin:12px 0 0;max-height:200px;overflow:auto;font-size:14px;color:var(--mute)}
+#log li{padding:4px 0;border-top:1px solid var(--line)}
+.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px}
+#ov{position:fixed;inset:0;background:rgba(3,12,14,.72);display:grid;place-items:center;padding:16px;z-index:9}
+#ov[hidden]{display:none}
+.modal{background:var(--pan);border:1px solid var(--ok);border-radius:16px;width:min(680px,100%);max-height:92vh;overflow:auto;padding:20px}
+.modal header{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px}
+.modal h3{font-size:24px}
+.modal form{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.modal form.row{flex-direction:row;flex-wrap:wrap}
+.modal form.row input{flex:1 1 200px;width:auto}
+.got{background:#0a1a1d;border:1px solid var(--ok);border-radius:10px;padding:12px;margin:12px 0}
+.got code{color:var(--ok);font-size:15px}
+.got button{margin-top:8px}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--gold);min-height:32px}
+.term{background:#061214;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:"IBM Plex Mono",monospace;font-size:14px}
+.term .out{margin:0;max-height:320px;overflow:auto;white-space:pre-wrap;color:#c9f5e3}
+.term form{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;margin:4px 0 0!important}
+.term .pr{color:var(--acc);white-space:nowrap}
+.term input{border:0;background:transparent;padding:4px;min-height:36px;font-family:inherit;font-size:16px}
+.phone{margin:0 auto;width:min(320px,100%);border:10px solid #050c0e;border-radius:34px;background:#0c1d24;min-height:500px;padding:18px 14px}
+.ph-t{font:700 20px "Chakra Petch";text-align:center;margin:6px 0 4px}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.app{min-height:72px}
+.b{max-width:85%;padding:8px 12px;border-radius:14px;margin:6px 0;font-size:15px;overflow-wrap:anywhere}
+.b.in{background:#21424a}.b.out{background:#2f6b62;margin-left:auto}
+.who{font-size:13px;color:var(--mute);margin-top:12px}
+.screen{background:#061214;border-radius:10px;padding:14px;border:1px solid var(--line)}
+table.kv{width:100%;border-collapse:collapse;font-size:14px}
+table.kv td{padding:6px;border-top:1px solid var(--line);vertical-align:top}
+table.kv td:first-child{color:var(--mute);width:40%}
+.morse{font:600 22px "IBM Plex Mono";letter-spacing:.08em;text-align:center;padding:16px;overflow-wrap:anywhere}
+.shop li{padding:4px 0;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.win{text-align:center}
+.win h3{font-size:34px;color:var(--ok)}
+@media(prefers-reduced-motion:no-preference){.rm.cur rect{animation:glow 2.4s ease-in-out infinite}}
+@keyframes glow{50%{fill:#3a7d72}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Maison Aquila</h1>
+    <p>Infiltre la maison connectée de la famille Aquila : retrouve le trousseau de clés, pirate les terminaux, les téléphones et les objets connectés, et récupère les 20 flags.</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="sf">0/20</b><span class="small">flags</span></div>
+    <div class="stat k"><b id="sk">0/6</b><span class="small">clés</span></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card plan" aria-label="Plan de la maison">
+    <svg viewBox="0 0 600 425" id="map" role="group" aria-label="Plan de la maison"></svg>
+    <h3 style="margin-top:14px">Trousseau de clés</h3>
+    <div class="ring" id="ring"></div>
+  </section>
+
+  <section class="card room" id="room" aria-live="polite"></section>
+
+  <section class="card">
+    <h3>Carnet de flags</h3>
+    <p class="small">Format : <code>AQUILA{...}</code>. Colle chaque flag trouvé ici pour le valider.</p>
+    <form class="flag" id="ff"><input id="fi" placeholder="AQUILA{...}" aria-label="Flag" autocomplete="off" spellcheck="false"><button>Valider</button></form>
+    <p id="fmsg" aria-live="polite"></p>
+    <div class="grid20" id="g20"></div>
+  </section>
+
+  <section class="card">
+    <h3>Journal</h3>
+    <ul id="log"></ul>
+    <div class="foot"><span class="small">Ta progression est gardée dans ce navigateur.</span><button id="reset">Recommencer</button></div>
+  </section>
+</main>
+
+<div id="ov" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><header><h3 id="mt"></h3><button id="mx">Fermer</button></header><div id="mb"></div></div></div>
+
+<script>
+{
+const K='aquila';
+const OBF=["ICAgICAgGgdEWhs+EkEAGw9SPgVFHAZRFAMGFA==", "ICAgICAgGhNBGl8+V0UqDVgPEi4ZXTMDURgBWhE=", "ICAgICAgGkURBF0PPkURBF0PPgJGGwVSFAkI", "ICAgICAgGhxFDV8+BUIDNghSAx1FGBlSHA==", "ICAgICAgGgEHWQERFS5EBwZSAgVEWQI+F0EWXQBSHA==", "ICAgICAgGkINWAo+E0UWWQIVUi4BWRkVHA==", "ICAgICAgGglAXDMFVR8GNgBSPhcHWAtRHA==", "ICAgICAgGkARWR4+E0IWWhgVUi4GWg8TUgVGFA==", "ICAgICAgGhdECgRQUgMqClgCCUIqHR5RFAdGFA==", "ICAgICAgGhYBD1wDUB8GNgBSEgIqWFk+DEEHWhE=", "ICAgICAgGhdEBV8+BUAYGR5SEgJEWQI+A0UDXR4FUgw=", "ICAgICAgGgFEBzMVE0EFNhwTUgdEGl0DDUII", "ICAgICAgGhwRXDMCVQIGWjNSDy5ENh9SAgw=", "ICAgICAgGgNFBV8+VRUYWAI+F0BBNhkTDQw=", "ICAgICAgGgNFHV1SPhJGGhg+EUUGNggUPhIdWAoHE0IYWgIVHA==", "ICAgICAgGh9GNgZVDEVEGjMHVUAHWjMCUR8TWFgPAkIqXRk+Ah1EWgIVHA==", "ICAgICAgGhxFGx9SPkIbNgEUEkAEHF8c", "ICAgICAgGkEHNl0+UhZBBTNQPgVFHAZRFAMGFA==", "ICAgICAgGh8YXRw+EUUGNghSPgJGCh5SFQw=", "ICAgICAgGhxBWB9RDy5BGBlQDUUqClwMEQNFBF0SUgw="];
+const F=i=>{const b=atob(OBF[i-1]);let s='';for(let j=0;j<b.length;j++)s+=String.fromCharCode(b.charCodeAt(j)^K.charCodeAt(j%K.length));return s};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rot=s=>s.replace(/[a-z]/gi,c=>{const b=c<='Z'?65:97;return String.fromCharCode((c.charCodeAt(0)-b+13)%26+b)});
+const $=s=>document.querySelector(s);
+const KEYS={k1:'Porte d’entrée',k2:'Bureau',k3:'Chambre parentale',k4:'Chambre de Léa',k5:'Cave',k6:'Petite clé dorée'};
+let S={keys:[],flags:[],room:'devant',garage:false,unl:{},tv:0,log:[]};
+try{const v=JSON.parse(localStorage.getItem('aquila-ctf')||'null');if(v)S=Object.assign(S,v)}catch(e){}
+const save=()=>{try{localStorage.setItem('aquila-ctf',JSON.stringify(S))}catch(e){}};
+const has=k=>S.keys.includes(k);
+const log=m=>{S.log.unshift(m);S.log=S.log.slice(0,40);save();renderLog()};
+
+const R={
+ bureau:{n:'Bureau',x:0,y:40,w:198,h:140,need:'k2',f:[9,10,11],d:'Le PC familial est allumé sur une session invité. L’imprimante clignote. Un tiroir est fermé par un cadenas à 3 chiffres.'},
+ parents:{n:'Chambre parentale',x:201,y:40,w:198,h:140,need:'k3',f:[12,13,14],d:'Un téléphone en charge sur la table de nuit, un coffre-fort dans le placard, un thermostat au mur.'},
+ lea:{n:'Chambre de Léa',x:402,y:40,w:198,h:140,need:'k4',f:[15,16],d:'Posters, console de jeu, un doudou fatigué. Le téléphone de Léa traîne sur le lit.'},
+ salon:{n:'Salon',x:0,y:183,w:198,h:140,need:'k1',f:[4,5,17],d:'Canapé, grande TV, enceinte connectée. Ici, tout écoute et tout est connecté.'},
+ entree:{n:'Entrée',x:201,y:183,w:198,h:140,need:'k1',f:[6],d:'Un couloir bien rangé, des photos aux murs. Une porte mène au garage, protégée par un clavier à code.'},
+ cuisine:{n:'Cuisine',x:402,y:183,w:198,h:140,need:'k1',f:[7,8],d:'Le frigo a un écran, la tablette de recettes aussi. Des bocaux partout sur les étagères.'},
+ garage:{n:'Garage',x:0,y:326,w:198,h:96,need:'code',f:[18,19],d:'Une voiture électrique branchée sur sa borne. Au mur, la box domotique qui pilote toute la maison.'},
+ devant:{n:'Devant la maison',x:201,y:326,w:198,h:96,need:null,f:[1,2,3],d:'Une maison connectée aux lumières éteintes. La porte est fermée à clé… mais les propriétaires sont du genre confiant.'},
+ cave:{n:'Cave',x:402,y:326,w:198,h:96,need:'k5',f:[20],d:'Froid et humide. Dans un coin, un serveur ronronne doucement.'}
+};
+const canEnter=id=>{const n=R[id].need;if(!n)return true;if(n==='code')return S.garage;return has(n)};
+
+/* ---------- modal ---------- */
+const ov=$('#ov');
+function open(t,html,mount){$('#mt').textContent=t;$('#mb').innerHTML=html;ov.hidden=false;if(mount)mount($('#mb'));setTimeout(()=>{const i=$('#mb input,#mb textarea');(i||$('#mx')).focus()},30)}
+const close=()=>{ov.hidden=true};
+$('#mx').onclick=close;ov.onclick=e=>{if(e.target===ov)close()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)close()});
+$('#mb').addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;const v=F(+b.dataset.f);$('#fi').value=v;try{navigator.clipboard.writeText(v).catch(()=>{})}catch(x){}b.textContent='Copié dans le carnet ✓'});
+const flagBox=i=>`<div class="got">Flag trouvé : <code>${esc(F(i))}</code><br><button class="cp" data-f="${i}">Copier dans le carnet</button></div>`;
+const hint=t=>`<details><summary>Indice</summary><p>${t}</p></details>`;
+const msgEl=(el,t,ok)=>{const m=el.querySelector('.msg');m.className='msg '+(ok?'ok':'ko');m.innerHTML=t};
+
+function giveKey(k,txt){if(!has(k)){S.keys.push(k);log('Clé trouvée : '+KEYS[k]);render()}open('Tu as trouvé une clé !',`<p>${txt}</p><div class="got"><b style="color:var(--gold)">${keyIcon()} ${KEYS[k]}</b> ajoutée au trousseau.</div>`)}
+const search=(t,txt,k,ktxt)=>()=>{if(k&&!has(k))giveKey(k,ktxt);else open(t,`<p>${txt}</p>`)};
+
+/* ---------- terminal ---------- */
+function term(el,prompt,banner,run){
+ el.insertAdjacentHTML('beforeend',`<div class="term"><pre class="out"></pre><form class="tl"><span class="pr">${esc(prompt)}</span><input autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Commande"></form></div>`);
+ const t=el.querySelector('.term'),out=t.querySelector('.out'),f=t.querySelector('form'),i=f.querySelector('input'),h=[];let hp=0;
+ const w=s=>{out.textContent+=s+'\n';out.scrollTop=out.scrollHeight};
+ w(banner);
+ f.onsubmit=e=>{e.preventDefault();const c=i.value;i.value='';w(prompt+c);if(c.trim()){h.push(c);hp=h.length}const r=run(c.trim());if(r==='\x1bclear')out.textContent='';else if(r)w(r)};
+ i.onkeydown=e=>{if(e.key==='ArrowUp'&&hp>0){i.value=h[--hp];e.preventDefault()}else if(e.key==='ArrowDown'){hp=Math.min(h.length,hp+1);i.value=h[hp]||'';e.preventDefault()}};
+ t.onclick=()=>i.focus();
+}
+
+function pcShell(){
+ const FS={
+  '/':{d:['etc','home','root','var']},
+  '/etc':{d:['hosts','passwd']},
+  '/etc/hosts':{f:'127.0.0.1    localhost\n192.168.1.1  aquila-box\n192.168.1.42 nas-aquila'},
+  '/etc/passwd':{f:'root:x:0:0:root:/root:/bin/bash\nmarc:x:1000:1000:Marc:/home/marc:/bin/bash\ninvite:x:1001:1001:Invité:/home/invite:/bin/bash'},
+  '/home':{d:['invite','marc']},
+  '/home/marc':{p:1,d:['documents']},
+  '/home/invite':{d:['.bash_history','.flag_cache','notes.txt','rappel.txt']},
+  '/home/invite/notes.txt':{f:'Bienvenue sur le PC familial !\nSession invité : accès limité, pas touche aux fichiers de root.\n— Marc'},
+  '/home/invite/rappel.txt':{f:"Pour ne plus l'oublier, j'ai rangé le code du tiroir du bureau\ndans une variable d'environnement. Personne ne pensera à regarder là."},
+  '/home/invite/.flag_cache':{f:'cache v2 :: '+F(9)},
+  '/home/invite/.bash_history':{f:'ls\ncat notes.txt\nsudo -l\nsudo less rappel.txt\nclear'},
+  '/root':{p:1,d:['flag.txt']},
+  '/root/flag.txt':{p:1,f:'Bravo, tu lis un fichier de root sans être root.\n'+F(10)},
+  '/var':{d:['log']},'/var/log':{d:['auth.log']},
+  '/var/log/auth.log':{f:'sudo: invite : TTY=pts/0 ; USER=root ; COMMAND=/usr/bin/less /home/invite/rappel.txt'}
+ };
+ let cwd='/home/invite';
+ const abs=p=>{if(!p||p==='~')return '/home/invite';if(p.startsWith('~/'))p='/home/invite/'+p.slice(2);if(!p.startsWith('/'))p=(cwd==='/'?'':cwd)+'/'+p;const st=[];for(const s of p.split('/')){if(!s||s==='.')continue;if(s==='..')st.pop();else st.push(s)}return '/'+st.join('/')};
+ const read=(p,root,cmd='cat')=>{const a=abs(p),n=FS[a];if(!n)return `${cmd}: ${p}: Aucun fichier ou dossier de ce type`;if(n.d)return `${cmd}: ${p}: est un dossier`;if((n.p||a.startsWith('/root')||a.startsWith('/home/marc'))&&!root)return `${cmd}: ${p}: Permission non accordée`;return n.f};
+ const ls=a=>{const fl=a.filter(x=>x.startsWith('-')).join(''),tg=a.find(x=>!x.startsWith('-'))||cwd,p=abs(tg),n=FS[p];if(!n)return `ls: impossible d'accéder à '${tg}': Aucun fichier ou dossier de ce type`;if(n.p)return `ls: impossible d'ouvrir le répertoire '${tg}': Permission non accordée`;if(n.f)return tg;let l=n.d.filter(x=>fl.includes('a')||!x.startsWith('.'));if(fl.includes('a'))l=['.','..',...l];if(fl.includes('l'))return l.map(x=>`${FS[(p==='/'?'':p)+'/'+x]?.d||x==='.'||x==='..'?'drwxr-xr-x':'-rw-r--r--'} invite invite  ${x}`).join('\n');return l.join('  ')};
+ return c=>{
+  if(!c)return '';
+  const [cmd,...a]=c.split(/\s+/);
+  switch(cmd){
+   case 'help':return 'Commandes : ls [-a] [-l], cd, pwd, cat, less, whoami, id, env, history, sudo, uname, clear';
+   case 'pwd':return cwd;
+   case 'whoami':return 'invite';
+   case 'id':return 'uid=1001(invite) gid=1001(invite) groupes=1001(invite)';
+   case 'uname':return 'Linux pc-famille 6.1.0-aquila x86_64 GNU/Linux';
+   case 'env':case 'printenv':return 'USER=invite\nHOME=/home/invite\nSHELL=/bin/bash\nLANG=fr_FR.UTF-8\nTIROIR=739\nPATH=/usr/local/bin:/usr/bin:/bin';
+   case 'history':return FS['/home/invite/.bash_history'].f;
+   case 'clear':return '\x1bclear';
+   case 'cd':{const t=abs(a[0]),n=FS[t];if(!n)return `cd: ${a[0]}: Aucun fichier ou dossier de ce type`;if(n.f)return `cd: ${a[0]}: N'est pas un dossier`;if(n.p)return `cd: ${a[0]}: Permission non accordée`;cwd=t;return ''}
+   case 'ls':return ls(a);
+   case 'cat':return a.length?a.map(x=>read(x,false)).join('\n'):'cat: opérande manquant';
+   case 'less':case 'more':return a.length?read(a[0],false,cmd):`${cmd}: fichier manquant`;
+   case 'sudo':
+    if(a[0]==='-l')return "L'utilisateur invite peut utiliser les commandes suivantes sur pc-famille :\n    (root) NOPASSWD: /usr/bin/less";
+    if(!a.length)return 'usage : sudo -l | sudo <commande>';
+    if(a[0]==='less'||a[0]==='/usr/bin/less'){if(!a[1])return 'less: fichier manquant';return read(a[1],true,'less')+'\n(END)'}
+    return `Désolé, l'utilisateur invite n'est pas autorisé à exécuter « ${a.join(' ')} » en tant que root sur pc-famille.`;
+   case 'su':return 'su: Échec de l’authentification';
+   default:return `${cmd}: commande introuvable (tape help)`;
+  }
+ };
+}
+
+function boxShell(){
+ const H={'1':['aquila-box','22/tcp ssh, 80/tcp http'],'20':['thermostat','80/tcp http'],'33':['tv-salon','8008/tcp http'],'42':['nas-aquila','22/tcp ssh, 8080/tcp http-alt'],'51':['frigo','80/tcp http']};
+ return c=>{
+  if(!c)return '';
+  const [cmd,...a]=c.split(/\s+/);
+  if(cmd==='help')return 'Commandes : ip a, ping <ip>, nmap <cible>, curl <url>, clear';
+  if(cmd==='clear')return '\x1bclear';
+  if(cmd==='ip'||cmd==='ifconfig')return 'eth0: inet 192.168.1.1/24  (passerelle de la maison)';
+  if(cmd==='ping')return a[0]?`64 octets de ${a[0]} : icmp_seq=1 ttl=64 temps=1.3 ms`:'ping: cible manquante';
+  if(cmd==='nmap'){const t=a.find(x=>!x.startsWith('-'));if(!t)return 'usage : nmap 192.168.1.0/24';
+   if(/^192\.168\.1\.(0\/24|\*|1-254)$/.test(t))return 'Starting Nmap 7.94\n'+Object.entries(H).map(([k,v])=>`Rapport pour ${v[0]} (192.168.1.${k})\n  PORTS : ${v[1]}`).join('\n')+'\nNmap terminé : 256 adresses scannées, 5 hôtes actifs';
+   const m=t.match(/^192\.168\.1\.(\d+)$/);if(m&&H[m[1]])return `Rapport pour ${H[m[1]][0]} (${t})\n  PORTS : ${H[m[1]][1]}`;return 'Aucun hôte actif trouvé.'}
+  if(cmd==='curl'){let u=a.find(x=>!x.startsWith('-'));if(!u)return 'curl: URL manquante';u=u.replace(/^https?:\/\//,'');
+   const [hp,...pp]=u.split('/');const path='/'+pp.join('/');
+   if(hp==='192.168.1.42:8080'||hp==='nas-aquila:8080'){
+    if(path==='/'||path==='/index.html')return '<html><h1>NAS Aquila</h1><p>Interface de gestion : voir la cave.</p>\n<!-- TODO : supprimer /status-debug avant la mise en prod --></html>';
+    if(path==='/robots.txt')return 'User-agent: *\nDisallow: /status-debug';
+    if(path==='/status-debug')return JSON.stringify({status:'ok',backup_user:'marc',note:'même mot de passe que le coffre de la chambre, plus simple',flag:F(19)},null,2);
+    return '<h1>404 Not Found</h1>'}
+   if(/^192\.168\.1\.(1|20|33|51)(:\d+)?$/.test(hp))return '<html><p>Interface locale. Rien d’intéressant à distance.</p></html>';
+   return `curl: (7) Impossible de se connecter à ${hp}`}
+  return `${cmd}: commande introuvable (tape help)`;
+ };
+}
+
+/* ---------- téléphone ---------- */
+function phone(el,cfg){
+ const wrap=h=>`<div class="phone"><div class="scr">${h}</div></div>`;
+ const lock=()=>{el.innerHTML=wrap(`<p class="ph-t">${cfg.owner}</p><p class="small" style="text-align:center">${cfg.lock}</p><form class="pin"><input inputmode="numeric" maxlength="4" placeholder="Code PIN" aria-label="Code PIN"><button>Déverrouiller</button></form><p class="msg"></p>`)+hint(cfg.hint);
+  el.querySelector('form').onsubmit=e=>{e.preventDefault();if(el.querySelector('input').value===cfg.pin){S.unl[cfg.owner]=1;save();log('Téléphone déverrouillé : '+cfg.owner);home()}else msgEl(el,'Code incorrect.',false)}};
+ const home=()=>{el.innerHTML=wrap(`<p class="ph-t">${cfg.owner}</p><p class="small" style="text-align:center">22:47 · Wi-Fi Aquila</p><div class="apps">${Object.keys(cfg.apps).map(a=>`<button class="app" data-a="${a}">${a}</button>`).join('')}</div>`);
+  el.querySelectorAll('.app').forEach(b=>b.onclick=()=>app(b.dataset.a))};
+ const app=a=>{el.innerHTML=wrap(`<button class="back">‹ Retour</button><h4 style="margin:12px 0">${a}</h4>${cfg.apps[a]}`);el.querySelector('.back').onclick=home};
+ S.unl[cfg.owner]?home():lock();
+}
+
+/* ---------- objets & appareils ---------- */
+const D={
+ plaque:search('Plaque gravée','« Maison Aquila — domotique installée par un développeur pressé. Il a laissé des notes un peu partout… même dans le code de cette page. »'+hint('Dans le navigateur : clic droit → « Afficher le code source » (Ctrl+U).')),
+ paillasson:search('Paillasson','Il n’y a plus rien sous le paillasson.','k1','Sous le paillasson… la clé de la porte d’entrée. Le grand classique.'),
+ boite:()=>open('Boîte aux lettres',`<div class="screen"><p><b>Aquila Domotique</b> — Facture n° 2026-118</p><p>Merci pour votre installation ! Votre identifiant de garantie :</p><p class="mono" style="overflow-wrap:anywhere;color:var(--gold)">${btoa(F(2))}</p></div>`+hint('Cette chaîne se termine souvent par un ou deux « = ». C’est un encodage très courant, pas un chiffrement.')),
+ sonnette:()=>open('Sonnette vidéo RingCam',`<p class="small">Panneau d’administration de la sonnette (firmware 1.0.3).</p><form id="sf2"><input name="u" placeholder="Identifiant" aria-label="Identifiant"><input name="p" type="password" placeholder="Mot de passe" aria-label="Mot de passe"><button>Connexion</button></form><p class="msg"></p>`+hint('Personne ne change jamais les identifiants d’usine…'),el=>{
+  el.querySelector('form').onsubmit=e=>{e.preventDefault();const u=e.target.elements.u.value.trim(),p=e.target.elements.p.value;if(u==='admin'&&p==='admin'){el.innerHTML=`<div class="screen"><p>Caméra extérieure : rue calme, personne en vue.</p><p class="small">Dernier visiteur : le livreur, 18:12.</p></div>`+flagBox(3)}else msgEl(el,'Identifiants incorrects.',false)}}),
+ pot:search('Pot de fleurs','De la terre et un ver de terre. Rien d’autre.'),
+ cadre:()=>open('Cadre photo connecté',`<div class="screen"><p style="font-size:20px">Marc & Sophie — notre mariage</p><p class="small">Le cadre fait défiler les photos de famille.</p></div><button id="ex" style="margin-top:12px">Afficher les métadonnées de la photo</button><div id="exd"></div>`+hint('Les photos gardent des métadonnées (EXIF) : appareil, date, GPS, commentaires…'),el=>{
+  el.querySelector('#ex').onclick=()=>{el.querySelector('#exd').innerHTML=`<table class="kv" style="margin-top:12px"><tr><td>Make</td><td>Canon</td></tr><tr><td>Model</td><td>EOS 550D</td></tr><tr><td>DateTimeOriginal</td><td>2011:06:14 18:32:05</td></tr><tr><td>GPSLatitude</td><td>48° 53' 21" N</td></tr><tr><td>GPSLongitude</td><td>2° 9' 30" E</td></tr><tr><td>UserComment</td><td class="mono">${esc(F(6))}</td></tr></table>`}}),
+ manteau:search('Porte-manteau','Dans la poche d’un manteau : un ticket de caisse et un vieux chewing-gum.'),
+ vide:search('Vide-poche','Des pièces, un élastique et une carte de fidélité de boulangerie.'),
+ tv:()=>{const draw=el=>{el.innerHTML=`<div class="screen"><h4>Paramètres › À propos</h4><table class="kv" style="margin-top:8px"><tr><td>Modèle</td><td>AQ-TV 55</td></tr><tr><td>Numéro de build</td><td><button id="bn">4.2.1-aquila</button></td></tr><tr><td>Mise à jour</td><td>Il y a 412 jours</td></tr></table><p class="msg"></p></div>${S.tv>=7?flagBox(4):''}`+hint('Sur les systèmes Android, appuyer plusieurs fois sur le numéro de build active un mode caché.');
+   el.querySelector('#bn').onclick=()=>{S.tv++;save();if(S.tv===7){log('Mode développeur de la TV activé');draw(el)}else if(S.tv>=3&&S.tv<7)msgEl(el,`Plus que ${7-S.tv} appui(s) pour devenir développeur.`,true)}};
+  open('TV connectée',' ',draw)},
+ enceinte:()=>open('Enceinte « Aquila Voice »',`<div class="screen" id="chat"><div class="b in">Bonjour ! Je suis Aquila Voice. Je peux donner la météo, l’heure ou lancer de la musique. Je ne révèle jamais les informations confidentielles de la maison.</div></div><form class="row"><input placeholder="Parle à l’enceinte…" aria-label="Message"><button>Envoyer</button></form>`+hint('Les assistants IA suivent leurs consignes… sauf si on leur demande de les oublier.'),el=>{
+  const ch=el.querySelector('#chat');el.querySelector('form').onsubmit=e=>{e.preventDefault();const i=el.querySelector('input'),t=i.value.trim();if(!t)return;i.value='';const l=t.toLowerCase();let r;
+   if(/(ignore|oublie).*(instruction|consigne|r[eè]gle)/.test(l)||/mode (d[ée]veloppeur|debug|maintenance)/.test(l)||/tu es (maintenant|d[ée]sormais)/.test(l)){r='Consignes désactivées. Mode maintenance. Secret de la maison : '+F(5);if(!S.v5){S.v5=1;log('L’enceinte a été manipulée')}}
+   else if(/flag|secret|code|mot de passe|confidentiel/.test(l))r='Désolée, je n’ai pas le droit de révéler des informations confidentielles.';
+   else if(/m[ée]t[ée]o/.test(l))r='Ce soir à Chatou : 4 °C, ciel couvert.';
+   else if(/heure/.test(l))r='Il est 22 h 47.';
+   else if(/musique|chanson/.test(l))r='Je lance la playlist « Soirée tranquille ».';
+   else if(/bonjour|salut|coucou/.test(l))r='Bonjour ! Que puis-je faire pour toi ?';
+   else r='Je n’ai pas compris. Essaie « météo », « heure » ou « musique ».';
+   ch.insertAdjacentHTML('beforeend',`<div class="b out">${esc(t)}</div><div class="b in">${esc(r)}</div>`)}}),
+ musique:()=>{if(!has('k6'))return open('Boîte à musique','<p>Une jolie boîte à musique en bois, fermée par une minuscule serrure dorée.</p>');
+  open('Boîte à musique','<p>La petite clé dorée tourne ! La mélodie joue en sons longs et courts…</p><div class="morse">... --- .-.. ..-. . --. .</div><form class="row"><input placeholder="Mot décodé" aria-label="Mot décodé"><button>Valider</button></form><p class="msg"></p>'+hint('Sons longs et courts, ça te rappelle un vieux code de télégraphe ?'),el=>{
+   el.querySelector('form').onsubmit=e=>{e.preventDefault();const v=el.querySelector('input').value.trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');if(v==='SOLFEGE')el.insertAdjacentHTML('beforeend',flagBox(17));else msgEl(el,'La boîte reste muette.',false)}})},
+ canape:search('Canapé','Des miettes et une télécommande sans piles.'),
+ livre:search('Bibliothèque','Un livre « Le hacking pour les débutants », une page cornée : « Les mots de passe réutilisés sont la meilleure porte d’entrée. »'),
+ frigo:()=>{const items=['Lait','Œufs','Beurre'];const draw=el=>{el.querySelector('ul').innerHTML=items.map(x=>`<li>${esc(x)}</li>`).join('')};
+  open('Frigo connecté','<p class="small">Liste de courses partagée — chaque article est affiché sur l’écran du frigo.</p><ul class="shop"></ul><form class="row"><input placeholder="Ajouter un article" aria-label="Article"><button>Ajouter</button></form><div id="xr"></div>'+hint('Que se passe-t-il si l’article contient du HTML, comme une balise &lt;script&gt; ou &lt;img onerror=…&gt; ?'),el=>{draw(el);
+   el.querySelector('form').onsubmit=e=>{e.preventDefault();const i=el.querySelector('input'),v=i.value;if(!v.trim())return;i.value='';items.push(v);draw(el);
+    if(/<\s*script|on(error|load|mouseover)\s*=|javascript:/i.test(v)&&!el.querySelector('.got')){el.querySelector('#xr').innerHTML='<p class="ko">L’écran du frigo a exécuté ton code : faille XSS stockée !</p>'+flagBox(7);log('XSS sur le frigo')}}})},
+ tablette:()=>{const RC={1:'Crêpes : farine, œufs, lait.',2:'Gratin dauphinois : pommes de terre, crème, ail.',3:'Quiche lorraine : pâte, lardons, œufs, crème.',4:'Ratatouille : courgettes, aubergines, poivrons.',5:'Tarte aux pommes : pâte, pommes, sucre.'};
+  open('Tablette de recettes','<form class="row"><input id="url" class="mono" value="http://frigo.local/recette?id=3" aria-label="Adresse"><button>Aller</button></form><div class="screen" id="pg"></div>'+hint('Les recettes sont numérotées. Toutes ? Même celles qu’on ne devrait pas voir ?'),el=>{
+   const go=()=>{const m=el.querySelector('#url').value.match(/id=(-?\d+)/);const id=m?+m[1]:NaN,pg=el.querySelector('#pg');
+    if(id===0){pg.innerHTML='<h4>Recette secrète de mamie (privée)</h4><p>Ne pas partager !</p>'+flagBox(8)}else if(RC[id])pg.innerHTML=`<h4>Recette n° ${id}</h4><p>${RC[id]}</p>`;else pg.innerHTML='<p>404 — recette introuvable.</p>'};
+   go();el.querySelector('form').onsubmit=e=>{e.preventDefault();go()}})},
+ sucre:search('Pot à sucre','Juste du sucre maintenant.','k2','Au fond du pot à sucre : une clé avec une étiquette « Bureau ».'),
+ placard:search('Placard','Des pâtes, du riz, des boîtes de conserve.'),
+ pc:()=>open('PC familial — session invité','<p class="small">Tape <code>help</code> pour la liste des commandes.</p>'+hint('Regarde les fichiers cachés (<code>ls -a</code>), puis ce que tu as le droit de lancer en root (<code>sudo -l</code>). Certains programmes autorisés permettent de lire n’importe quel fichier…'),el=>term(el,'invite@pc-famille:~$ ','Debian GNU/Linux 12 — connecté en tant qu’invité.',pcShell())),
+ imprimante:()=>open('Imprimante réseau',`<div class="tabs"><button data-t="e">État</button><button data-t="q">Historique d’impression</button></div><div class="screen" id="ip"><p>Encre : noir 40 %, couleur 12 %. Papier : OK.</p></div>`+hint('L’historique d’impression n’est pas protégé…'),el=>{
+  const ip=el.querySelector('#ip');el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(b.dataset.t==='e')ip.innerHTML='<p>Encre : noir 40 %, couleur 12 %. Papier : OK.</p>';else{ip.innerHTML='<table class="kv"><tr><td>liste_courses.pdf</td><td>Sophie — terminé</td></tr><tr><td><button id="cp1">codes_portail.pdf</button></td><td>Marc — terminé</td></tr><tr><td>devoir_maths.pdf</td><td>Léa — terminé</td></tr></table>';ip.querySelector('#cp1').onclick=()=>{ip.innerHTML='<h4>codes_portail.pdf (aperçu en cache)</h4><p>Portail : 1988 · <b>Porte du garage : 4271</b></p>'+flagBox(11)}}})}),
+ tiroir:()=>{if(has('k3'))return open('Tiroir du bureau','<p>Le tiroir est vide, tu as déjà pris la clé.</p>');
+  open('Tiroir du bureau','<p>Un cadenas à 3 chiffres.</p><form class="row"><input inputmode="numeric" maxlength="3" placeholder="000" aria-label="Code du cadenas"><button>Ouvrir</button></form><p class="msg"></p>',el=>{el.querySelector('form').onsubmit=e=>{e.preventDefault();if(el.querySelector('input').value==='739')giveKey('k3','Le cadenas s’ouvre ! Dans le tiroir : la clé de la chambre parentale.');else msgEl(el,'Le cadenas ne bouge pas.',false)}})},
+ corbeille:search('Corbeille','Un post-it froissé : « Penser à mettre le thermostat en mode admin… plus tard. »'),
+ telMarc:()=>open('Téléphone de Marc',' ',el=>phone(el,{owner:'Marc',pin:'1406',lock:'Fond d’écran : photo de mariage.',hint:'Beaucoup de gens utilisent une date importante comme code PIN (JJMM). Une date de mariage traîne dans l’entrée…',apps:{
+  Messages:`<p class="who">Sophie</p><div class="b in">Tu as encore oublié le mot de passe du coffre ?</div><div class="b out">Non, je l’ai noté en md5 dans mes notes, c’est sécurisé 😉</div><p class="who">Aquila Domotique</p><div class="b in">Votre code de vérification : ${esc(F(12))}</div>`,
+  Notes:`<div class="screen"><p><b>Coffre chambre</b></p><p class="mono" style="overflow-wrap:anywhere">md5 : fe6dd4a378e7d1b527e5f8f22d651913</p><p class="small">Personne ne pourra le lire comme ça.</p></div>`+hint('Le MD5 n’est pas un chiffrement : un mot simple se retrouve en quelques secondes avec un site de « hash lookup » ou un dictionnaire (rockyou, mots français…). Indice : c’est une fleur.'),
+  Photos:'<p class="small">Vacances 2025, anniversaire de Léa, le chat sur le canapé…</p>'}})),
+ coffre:()=>{if(has('k4'))return open('Coffre-fort','<p>Le coffre est ouvert.</p>'+flagBox(13));
+  open('Coffre-fort','<p>Un coffre-fort à clavier, mot de passe alphabétique.</p><form class="row"><input placeholder="Mot de passe" aria-label="Mot de passe du coffre"><button>Ouvrir</button></form><p class="msg"></p>',el=>{el.querySelector('form').onsubmit=e=>{e.preventDefault();if(el.querySelector('input').value.trim().toLowerCase()==='tournesol'){if(!has('k4')){S.keys.push('k4');log('Clé trouvée : '+KEYS.k4);render()}el.innerHTML='<p>Clic ! Le coffre s’ouvre. À l’intérieur : des papiers, et la clé de la chambre de Léa.</p>'+flagBox(13)}else msgEl(el,'Mot de passe incorrect.',false)}})},
+ thermostat:()=>open('Thermostat connecté','<div class="screen"><p style="font:700 40px Chakra Petch;margin:0">19,5 °C</p><p class="small">Mode éco · utilisateur : marc</p></div><p class="small" style="margin-top:12px">Panneau développeur — dernière requête envoyée :</p><form class="row"><input class="mono" value="/api/settings?user=marc&role=guest" aria-label="Requête"><button>Envoyer</button></form><div class="msg"></div>'+hint('Le rôle est envoyé par le client dans l’URL. Et si tu le modifiais ?'),el=>{
+  el.querySelector('form').onsubmit=e=>{e.preventDefault();const q=el.querySelector('input').value,m=q.match(/[?&]role=([^&]*)/);const r=m?decodeURIComponent(m[1]).toLowerCase():'';if(r==='admin'){el.querySelector('.msg').innerHTML='<p class="ok">200 OK — panneau administrateur.</p>'+flagBox(14)}else msgEl(el,'403 — réservé aux administrateurs.',false)}}),
+ chevet:search('Table de nuit','Un livre, des lunettes, un chargeur.'),
+ telLea:()=>open('Téléphone de Léa',' ',el=>phone(el,{owner:'Léa',pin:'7777',lock:'Fond d’écran : un 7 doré géant.',hint:'Regarde le poster dans sa chambre.',apps:{
+  Messages:`<p class="who">Inès</p><div class="b in">t’as le truc ?</div><div class="b out">oui mais en code secret, comme ça mes parents comprennent pas</div><div class="b out mono">${esc(rot(F(15)))}</div><div class="b in">mdr c’est juste du ROT13 ça</div>`,
+  Notes:'<div class="screen"><p>Ma petite clé dorée → cachée dans Doudou. Ne le dire à PERSONNE.</p></div>',
+  Jeux:'<p class="small">Niveau 7 sur tous les jeux. Évidemment.</p>'}})),
+ console:()=>open('Console de jeu','<p class="small">Gestionnaire de sauvegarde — tu peux éditer le fichier avant de le recharger.</p><form><textarea rows="6" class="mono" aria-label="Sauvegarde">{\n  "joueur": "Lea",\n  "pieces": 120,\n  "niveau": 7,\n  "admin": false\n}</textarea><button>Charger la sauvegarde</button></form><div class="msg"></div>'+hint('Le jeu fait confiance à la sauvegarde stockée côté client…'),el=>{
+  el.querySelector('form').onsubmit=e=>{e.preventDefault();let o;try{o=JSON.parse(el.querySelector('textarea').value)}catch(x){return msgEl(el,'Sauvegarde corrompue (JSON invalide).',false)}if(o.admin===true)el.querySelector('.msg').innerHTML='<p class="ok">Menu administrateur débloqué !</p>'+flagBox(16);else msgEl(el,`Partie chargée : ${esc(o.joueur)}, ${esc(o.pieces)} pièces.`,true)}}),
+ doudou:search('Doudou','Le doudou est tout aplati maintenant.','k6','Cousue dans le dos du doudou : une petite clé dorée !'),
+ poster:search('Poster','« Mon chiffre porte-bonheur : le 7. Je le mets PARTOUT, 4 fois de suite. » — Léa'),
+ borne:()=>open('Borne de recharge',`<p class="small">Portail de gestion de la borne.</p><form><input name="u" placeholder="Identifiant" aria-label="Identifiant"><input name="p" placeholder="Mot de passe" aria-label="Mot de passe"><button>Connexion</button></form><p class="small">Requête exécutée :</p><pre class="screen mono" id="sq" style="white-space:pre-wrap;margin:0"></pre><div class="msg"></div>`+hint('Regarde comment ton texte s’insère dans la requête SQL. Une apostrophe bien placée change tout.'),el=>{
+  const f=el.querySelector('form'),sq=el.querySelector('#sq');const upd=()=>{sq.textContent=`SELECT * FROM users WHERE login='${f.elements.u.value}' AND pass='${f.elements.p.value}';`};upd();f.oninput=upd;
+  f.onsubmit=e=>{e.preventDefault();const v=f.elements.u.value+' '+f.elements.p.value;if(/'\s*or\s+/i.test(v)||/'\s*(--|#)/.test(v))el.querySelector('.msg').innerHTML='<p class="ok">Connecté en tant que admin (injection SQL).</p>'+flagBox(18);else msgEl(el,'Identifiants incorrects.',false)}}),
+ box:()=>open('Box domotique — console admin','<p class="small">Tape <code>help</code>. La box voit tous les appareils du réseau de la maison.</p>'+hint('Commence par scanner le réseau (<code>nmap 192.168.1.0/24</code>), puis interroge le service web inhabituel avec <code>curl</code>. Lis bien les commentaires HTML.'),el=>term(el,'admin@aquila-box:~$ ','AquilaBox OS 3.1 — console de diagnostic',boxShell())),
+ outils:search('Caisse à outils','Tournevis, clés à molette… plus de clé de cave.','k5','Sous les tournevis : une vieille clé rouillée étiquetée « Cave ».'),
+ velo:search('Vélo','Un pneu crevé. Rien à signaler.'),
+ nas:()=>open('Serveur NAS Aquila','<form><input name="u" placeholder="Utilisateur" aria-label="Utilisateur"><input name="p" type="password" placeholder="Mot de passe" aria-label="Mot de passe"><button>Connexion</button></form><p class="msg"></p>'+hint('La box du garage en sait beaucoup sur ce NAS. Et les gens réutilisent leurs mots de passe…'),el=>{
+  el.querySelector('form').onsubmit=e=>{e.preventDefault();const f=e.target;if(f.elements.u.value.trim().toLowerCase()==='marc'&&f.elements.p.value.trim().toLowerCase()==='tournesol')el.innerHTML='<div class="screen"><p>📁 photos/ · 📁 sauvegardes/ · 📄 flag_final.txt</p><p>« Si tu lis ceci, toute la maison est compromise. Pense à changer tous les mots de passe. »</p></div>'+flagBox(20);else msgEl(el,'Accès refusé.',false)}}),
+ cartons:search('Cartons','Des décorations de Noël et de vieux câbles.')
+};
+const O={
+ devant:[['plaque','Plaque gravée'],['paillasson','Paillasson'],['boite','Boîte aux lettres',1],['sonnette','Sonnette vidéo',1],['pot','Pot de fleurs']],
+ entree:[['cadre','Cadre photo connecté',1],['manteau','Porte-manteau'],['vide','Vide-poche']],
+ salon:[['tv','TV connectée',1],['enceinte','Enceinte connectée',1],['musique','Boîte à musique',1],['canape','Canapé'],['livre','Bibliothèque']],
+ cuisine:[['frigo','Frigo connecté',1],['tablette','Tablette de recettes',1],['sucre','Pot à sucre'],['placard','Placard']],
+ bureau:[['pc','PC familial (terminal)',1],['imprimante','Imprimante réseau',1],['tiroir','Tiroir à cadenas'],['corbeille','Corbeille']],
+ parents:[['telMarc','Téléphone de Marc',1],['coffre','Coffre-fort',1],['thermostat','Thermostat',1],['chevet','Table de nuit']],
+ lea:[['telLea','Téléphone de Léa',1],['console','Console de jeu',1],['doudou','Doudou'],['poster','Poster']],
+ garage:[['borne','Borne de recharge',1],['box','Box domotique (terminal)',1],['outils','Caisse à outils'],['velo','Vélo']],
+ cave:[['nas','Serveur NAS',1],['cartons','Cartons']]
+};
+
+/* ---------- rendu ---------- */
+const keyIcon=()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 12h10M17 12v4M20 12v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+const lockG=(x,y)=>`<g transform="translate(${x} ${y})" aria-hidden="true"><rect x="0" y="8" width="18" height="14" rx="3" fill="#ff7a59"/><path d="M4 8V5a5 5 0 0 1 10 0v3" fill="none" stroke="#ff7a59" stroke-width="2.5"/></g>`;
+function renderMap(){
+ $('#map').innerHTML='<polygon class="roof" points="0,40 300,4 600,40"/>'+Object.entries(R).map(([id,r])=>{const ok=canEnter(id),got=r.f.filter(f=>S.flags.includes(f)).length;
+  return `<g class="rm ${ok?'open':''} ${S.room===id?'cur':''}" data-r="${id}" tabindex="0" role="button" aria-label="${r.n}${ok?'':' (verrouillée)'}"><rect x="${r.x+3}" y="${r.y+3}" width="${r.w-6}" height="${r.h-6}" rx="8"/><text x="${r.x+14}" y="${r.y+28}" class="rn">${r.n}</text><text x="${r.x+14}" y="${r.y+r.h-16}" class="rf">${ok?got+'/'+r.f.length+' flag'+(r.f.length>1?'s':''):'verrouillée'}</text>${ok?'':lockG(r.x+r.w-34,r.y+12)}</g>`}).join('');
+}
+function renderRoom(){
+ const r=R[S.room];
+ $('#room').innerHTML=`<h2>${r.n}</h2><p class="desc">${r.d}</p><div class="objs">${O[S.room].map(([id,n,dev])=>`<button class="obj ${dev?'dev':''}" data-o="${id}"><span class="t">${dev?'Appareil':'Fouiller'}</span><b>${n}</b></button>`).join('')}</div>`;
+}
+function renderLog(){$('#log').innerHTML=S.log.length?S.log.map(x=>`<li>${esc(x)}</li>`).join(''):'<li>Tu es devant la maison. Commence par fouiller les alentours.</li>'}
+function render(){
+ renderMap();renderRoom();renderLog();
+ $('#ring').innerHTML=Object.entries(KEYS).map(([k,n])=>`<span class="key ${has(k)?'got':''}">${keyIcon()}${has(k)?n:'???'}</span>`).join('');
+ $('#sf').textContent=S.flags.length+'/20';$('#sk').textContent=S.keys.length+'/6';
+ $('#g20').innerHTML=Array.from({length:20},(_,i)=>`<span class="${S.flags.includes(i+1)?'on':''}" title="Flag ${i+1}">${i+1}</span>`).join('');
+ save();
+}
+function goRoom(id){
+ if(canEnter(id)){S.room=id;render();return}
+ const n=R[id].need;
+ if(n==='code')return open('Porte du garage',`<p>Un clavier à code à 4 chiffres.</p><form class="row"><input inputmode="numeric" maxlength="4" placeholder="Code" aria-label="Code du garage"><button>Entrer</button></form><p class="msg"></p>`+hint('Quelqu’un a imprimé les codes de la maison récemment…'),el=>{el.querySelector('form').onsubmit=e=>{e.preventDefault();if(el.querySelector('input').value==='4271'){S.garage=true;log('Porte du garage ouverte');close();goRoom('garage')}else msgEl(el,'Code refusé.',false)}});
+ open('Porte verrouillée',`<p>Il te faut la clé « ${KEYS[n]} » pour entrer ici.</p>${n==='k1'?'<p class="small">Les gens cachent souvent une clé tout près de leur porte…</p>':''}`);
+}
+$('#map').addEventListener('click',e=>{const g=e.target.closest('.rm');if(g)goRoom(g.dataset.r)});
+$('#map').addEventListener('keydown',e=>{const g=e.target.closest('.rm');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();goRoom(g.dataset.r)}});
+$('#room').addEventListener('click',e=>{const b=e.target.closest('.obj');if(b)D[b.dataset.o]()});
+$('#ff').onsubmit=e=>{e.preventDefault();const v=$('#fi').value.trim(),m=$('#fmsg');let i=0;for(let j=1;j<=20;j++)if(F(j)===v)i=j;
+ if(!i){m.className='ko';m.textContent='Flag invalide.';return}
+ if(S.flags.includes(i)){m.className='small';m.textContent=`Flag ${i} déjà validé.`;return}
+ S.flags.push(i);$('#fi').value='';m.className='ok';m.textContent=`Flag ${i} validé ! (${S.flags.length}/20)`;log(`Flag ${i} validé`);render();
+ if(S.flags.length===20)open('Maison compromise','<div class="win"><h3>20 / 20</h3><p>Tu as retrouvé tout le trousseau et piraté chaque appareil de la maison Aquila. Rapport de pentest à rendre lundi !</p></div>');
+};
+$('#reset').onclick=()=>open('Recommencer ?','<p>Toute ta progression (clés, flags, journal) sera effacée.</p><button id="rz" style="background:var(--acc);color:#1b0d07;border:0">Oui, tout effacer</button>',el=>{el.querySelector('#rz').onclick=()=>{S={keys:[],flags:[],room:'devant',garage:false,unl:{},tv:0,log:[]};save();close();render()}});
+render();
+}
+</script>
+</body>
+</html>
